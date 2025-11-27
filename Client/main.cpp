@@ -13,9 +13,12 @@ using namespace std;
 #pragma comment(lib, "WS2_32.lib")
 
 #define DEFAULT_PORT	"27015"
-#define BUFFER_LENGTH	1460
+#define BUFFER_LENGTH	32 * 1024
 
 VOID Receive(SOCKET connect_socket);
+VOID Send(SOCKET connect_socket);
+COORD coord_for_messages(BOOL left, CONST CHAR message[]);
+CHAR send_buffer[BUFFER_LENGTH] = "Hello Server, I am client";
 
 int main()
 {
@@ -43,7 +46,7 @@ int main()
 	hints.ai_protocol = IPPROTO_TCP;
 
 	//2) задаем информацию о сервере к которому будем подключатьс€ 
-	iResult = getaddrinfo("192.168.100.104", DEFAULT_PORT, &hints, &result);
+	iResult = getaddrinfo("127.0.0.1", DEFAULT_PORT, &hints, &result);
 	if (iResult != 0)
 	{
 		cout << "getaddrinfo failed: " << iResult << endl;
@@ -78,42 +81,17 @@ int main()
 	// —оздаем поток который будет принимать сообщени€ от сервера
 	DWORD dwThreadID = 0;
 	HANDLE hRecvThread = CreateThread(NULL, 0, (LPTHREAD_START_ROUTINE)Receive, (LPVOID)connect_socket, 0, &dwThreadID);
+	HANDLE hSendThread = CreateThread(NULL, 0, (LPTHREAD_START_ROUTINE)Send, (LPVOID)connect_socket, 0, &dwThreadID);
 
 	//5) отправл€ем данные на сервер
-	CHAR send_buffer[BUFFER_LENGTH] = "Hello Server, I am client";
+	cout << "¬ведите сообщение: ";
 	do
 	{
-		ZeroMemory(send_buffer, BUFFER_LENGTH);
-		cout << "¬ведите сообщение: ";
-		SetConsoleCP(1251);
-		cin.getline(send_buffer, BUFFER_LENGTH);
-		SetConsoleCP(866);
-		///////////////////////////////////////////
 
-		iResult = send(connect_socket, send_buffer, strlen(send_buffer), 0);
-		if (iResult == SOCKET_ERROR)
-		{
-			dwLastError = WSAGetLastError();
-			cout << "Send failed with error: " << dwLastError << endl;
-			closesocket(connect_socket);
-			freeaddrinfo(result);
-			WSACleanup();
-			return dwLastError;
-		}
-		cout << iResult << " Bytes send" << endl;
-
-		//////////////////////////////////////
-		//6) ожидаем ответ от сервера
-		//Receive(connect_socket);
-		//////////////////////////////////////
-		//ZeroMemory(send_buffer, BUFFER_LENGTH);
-		//cout << "¬ведите сообщение: ";
-		//SetConsoleCP(1251);
-		//cin.getline(send_buffer, BUFFER_LENGTH);
-		//SetConsoleCP(866);
 	} while (strstr(send_buffer, "exit") == 0 && strstr(send_buffer, "quit") == 0);
-//	} while (strcmp(send_buffer, "exit") != 0 && strcmp(send_buffer, "quit") != 0);
+	//	} while (strcmp(send_buffer, "exit") != 0 && strcmp(send_buffer, "quit") != 0);
 	CloseHandle(hRecvThread);
+	CloseHandle(hSendThread);
 	//7) Disconnect client / отключение сервера
 	send(connect_socket, "quit", 4, 0);
 	iResult = shutdown(connect_socket, SD_SEND);
@@ -133,13 +111,47 @@ int main()
 VOID Receive(SOCKET connect_socket)
 {
 	INT iResult = 0;
-	//6) ожидаем ответ от сервера
 	CHAR recv_buffer[BUFFER_LENGTH] = {};
 	do
 	{
+
 		iResult = recv(connect_socket, recv_buffer, BUFFER_LENGTH, 0);
-		if (iResult > 0)cout << iResult << " Bytes received, Message:\t" << recv_buffer << ".\n";
+
+		if (iResult > 0)
+		{
+			CONSOLE_SCREEN_BUFFER_INFO csbi;
+			HANDLE hStdOut = GetStdHandle(STD_OUTPUT_HANDLE);
+			GetConsoleScreenBufferInfo(hStdOut, &csbi);
+			int columns = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+			int rows = csbi.dwCursorPosition.Y;
+			SHORT x = columns - (static_cast<int>(strlen(recv_buffer)) + 15), y = rows + 2;
+
+			SetConsoleCursorPosition(hStdOut, { x, y, });
+			y += 1;
+			cout << iResult << " Bytes received\n";
+			SetConsoleCursorPosition(hStdOut, { x, y, });
+			cout << "Message: " << recv_buffer << "\n";
+			ZeroMemory(recv_buffer, BUFFER_LENGTH);
+		}
 		else if (iResult == 0)cout << "Connection closed" << endl;
 		else cout << "Receive failed with error: " << WSAGetLastError() << endl;
+
+		cout << "¬ведите сообщение: ";
 	} while (iResult > 0);
 }
+
+VOID Send(SOCKET connect_socket)
+{
+	INT iResult = 0;
+	//CHAR send_buffer[BUFFER_LENGTH] = {};
+	do
+	{
+		SetConsoleCP(1251);
+		cin.getline(send_buffer, BUFFER_LENGTH);
+		SetConsoleCP(866);
+		send(connect_socket, send_buffer, BUFFER_LENGTH, 0);
+
+	} while (strstr(send_buffer, "exit") == 0 && strstr(send_buffer, "quit") == 0);
+}
+
+

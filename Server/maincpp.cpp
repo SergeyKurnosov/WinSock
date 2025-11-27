@@ -13,7 +13,8 @@
 #pragma comment(lib, "WS2_32.lib")
 
 #define DEFAULT_PORT	"27015"
-#define BUFFER_LENGTH	1460
+//#define BUFFER_LENGTH	1460
+#define BUFFER_LENGTH	32 * 1024
 #define CLIENTS_MAX		3
 #define g_sz_SORRY		"Error: слишком много подключений"
 #define IP_STR_MAX_LENGTH	16
@@ -172,7 +173,7 @@ VOID Broadcast(CONST CHAR message[], SOCKET source)
 	{
 		if (client_sockets[i] != source)
 		{
-			INT iResult = send(client_sockets[i], message, strlen(message), 0);
+			INT iResult = send(client_sockets[i], message, BUFFER_LENGTH, 0);
 		}
 	}
 }
@@ -204,9 +205,9 @@ VOID WINAPI HandleClient(SOCKET client_socket)
 		if (iResult > 0)
 		{
 			cout << iResult << " Bytes received from " << address << ":" << port << "-" << recv_buffer << endl;
-			sprintf(send_buffer, "%i Bytes received from %s:%i - %s;\n", iResult, address, port, recv_buffer);
+			sprintf(send_buffer, "%i Bytes received from %s:%i - %s\n", iResult, address, port, recv_buffer);
 			Broadcast(send_buffer, client_socket);
-			iSendResult = send(client_socket, recv_buffer, strlen(recv_buffer), 0);
+			iSendResult = send(client_socket, recv_buffer, BUFFER_LENGTH, 0);
 			if (iSendResult == SOCKET_ERROR)
 			{
 				dwLastError = WSAGetLastError();
